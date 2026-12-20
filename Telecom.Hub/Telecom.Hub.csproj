@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk.Worker">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UserSecretsId>dotnet-Telecom.Hub-70b4f42d-e35a-45c2-993d-45c723108ef0</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Azure.Identity" Version="1.21.0" />
+    <PackageReference Include="Azure.Messaging.ServiceBus" Version="7.21.0" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="11.0.1" />
+    <PackageReference Include="WolverineFx" Version="7.2.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Telecom.Message.Contract\Telecom.Message.Contract.csproj" />
+    <ProjectReference Include="..\Telecom.Message.Processing\Telecom.Message.Processing.csproj" />
+    <ProjectReference Include="..\Telecom.Provider.Client\Telecom.Provider.Client.csproj" />
+  </ItemGroup>
+</Project>
