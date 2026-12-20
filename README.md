@@ -1,7 +1,3 @@
-PostedDate
-
-EndDate (may be indefinite)
-
 There should be a core listing data model, but then it should extend to custom source entity types for craigslist or Ebay, but I don't want to capture absolutely all of the information, only what is needed for processing estimated value.
 
 The workflow should begin with a campaign where I establish fuzzy search instructions that are more than just search terms. Then the agent will use tools to go and find listings that match, then another processing step that does product itemization which will partially involve image identification where a content's of a lot may need image identification with a confidence rating so Jev might be used here. The processor would make a best guess approximation relevant to how much detail is provided in the listing.
