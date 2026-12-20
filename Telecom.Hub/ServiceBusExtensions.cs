@@ -21,6 +21,11 @@ public static class ServiceBusExtensions
         });
 
         services.AddHostedService<CandidateListingsWorker>();
+        services.AddHostedService<QualifyListingWorker>();
+        services.AddHostedService<ItemizeListingWorker>();
+        services.AddHostedService<ValuateListingWorker>();
+        // services.AddHostedService<GenerateListingDraftWorker>(); // enable later
+
         return services;
     }
 }

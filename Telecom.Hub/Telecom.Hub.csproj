@@ -10,6 +10,7 @@
   <ItemGroup>
     <PackageReference Include="Azure.Identity" Version="1.21.0" />
     <PackageReference Include="Azure.Messaging.ServiceBus" Version="7.21.0" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="11.0.1" />
     <PackageReference Include="Microsoft.Extensions.Hosting" Version="11.0.1" />
     <PackageReference Include="WolverineFx" Version="7.2.0" />
   </ItemGroup>
@@ -18,5 +19,6 @@
     <ProjectReference Include="..\Telecom.Message.Contract\Telecom.Message.Contract.csproj" />
     <ProjectReference Include="..\Telecom.Message.Processing\Telecom.Message.Processing.csproj" />
     <ProjectReference Include="..\Telecom.Provider.Client\Telecom.Provider.Client.csproj" />
+    <ProjectReference Include="..\Telecom.Data\Telecom.Data.csproj" />
   </ItemGroup>
 </Project>

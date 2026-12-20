@@ -12,7 +12,7 @@ public static class MessagingExtensions
         var messaging = builder.AddAzureServiceBus(name)
             .RunAsEmulator();
 
-        // Queues
+        // Optional queues (keep if you still need them)
         messaging.AddServiceBusQueue("sourcing")
             .WithProperties(q =>
             {
@@ -20,20 +20,44 @@ public static class MessagingExtensions
                 q.LockDuration = TimeSpan.FromMinutes(1);
             });
 
-        // Topics & Subscriptions
-        var candidateListingsTopic = messaging.AddServiceBusTopic("candidate-listings");
-        candidateListingsTopic.AddServiceBusSubscription("net-cost-estimation")
+        // ── Candidate listings (entry point) ──────────────────────────────
+        var candidateTopic = messaging.AddServiceBusTopic("candidate-listings");
+        candidateTopic.AddServiceBusSubscription("intake")
             .WithProperties(sub =>
             {
                 sub.MaxDeliveryCount = 10;
-                sub.LockDuration = TimeSpan.FromMinutes(1);
-                // sub.Rules.Add(new AzureServiceBusRule("OnlyOrderPlaced")
-                // {
-                //     CorrelationFilter = new()
-                //     {
-                //         Subject = "OrderPlaced"
-                //     }
-                // });
+                sub.LockDuration = TimeSpan.FromMinutes(2);
+            });
+
+        // ── Main processing pipeline ──────────────────────────────────────
+        var processingTopic = messaging.AddServiceBusTopic("listing-processing");
+
+        processingTopic.AddServiceBusSubscription("qualification")
+            .WithProperties(sub =>
+            {
+                sub.MaxDeliveryCount = 8;
+                sub.LockDuration = TimeSpan.FromMinutes(3);
+            });
+
+        processingTopic.AddServiceBusSubscription("itemization")
+            .WithProperties(sub =>
+            {
+                sub.MaxDeliveryCount = 8;
+                sub.LockDuration = TimeSpan.FromMinutes(5); // images can take longer
+            });
+
+        processingTopic.AddServiceBusSubscription("valuation")
+            .WithProperties(sub =>
+            {
+                sub.MaxDeliveryCount = 8;
+                sub.LockDuration = TimeSpan.FromMinutes(3);
+            });
+
+        processingTopic.AddServiceBusSubscription("draft-generation")
+            .WithProperties(sub =>
+            {
+                sub.MaxDeliveryCount = 5;
+                sub.LockDuration = TimeSpan.FromMinutes(2);
             });
 
         return messaging;

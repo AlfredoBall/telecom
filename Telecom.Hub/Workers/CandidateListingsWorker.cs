@@ -16,10 +16,10 @@ public sealed class CandidateListingsWorker(
     {
         _processor = client.CreateProcessor(
             topicName: "candidate-listings",
-            subscriptionName: "net-cost-estimation",
+            subscriptionName: "intake",
             new ServiceBusProcessorOptions
             {
-                MaxConcurrentCalls = 5,
+                MaxConcurrentCalls = 6,
                 AutoCompleteMessages = false
             });
 
@@ -38,30 +38,16 @@ public sealed class CandidateListingsWorker(
             message = JsonSerializer.Deserialize<CandidateListingMessage>(
                 args.Message.Body.ToMemory().Span);
         }
-        catch (JsonException exception)
+        catch (JsonException ex)
         {
-            logger.LogWarning(
-                exception,
-                "Invalid candidate listing payload (MessageId: {MessageId})",
-                args.Message.MessageId);
-            await args.DeadLetterMessageAsync(
-                args.Message,
-                "DeserializationFailed",
-                exception.Message,
-                args.CancellationToken);
+            logger.LogWarning(ex, "Invalid CandidateListing payload (MessageId: {MessageId})", args.Message.MessageId);
+            await args.DeadLetterMessageAsync(args.Message, "DeserializationFailed", ex.Message, args.CancellationToken);
             return;
         }
 
         if (message is null)
         {
-            logger.LogWarning(
-                "Candidate listing payload was null (MessageId: {MessageId})",
-                args.Message.MessageId);
-            await args.DeadLetterMessageAsync(
-                args.Message,
-                "NullPayload",
-                "Deserialized message was null.",
-                args.CancellationToken);
+            await args.DeadLetterMessageAsync(args.Message, "NullPayload", "Deserialized message was null.", args.CancellationToken);
             return;
         }
 
@@ -74,11 +60,8 @@ public sealed class CandidateListingsWorker(
 
     private Task HandleErrorAsync(ProcessErrorEventArgs args)
     {
-        logger.LogError(
-            args.Exception,
-            "Service Bus error on {EntityPath} ({Source})",
-            args.EntityPath,
-            args.ErrorSource);
+        logger.LogError(args.Exception, "Service Bus error on {EntityPath} ({Source})",
+            args.EntityPath, args.ErrorSource);
         return Task.CompletedTask;
     }
 
@@ -89,7 +72,6 @@ public sealed class CandidateListingsWorker(
             await _processor.StopProcessingAsync(cancellationToken);
             await _processor.DisposeAsync();
         }
-
         await base.StopAsync(cancellationToken);
     }
 }
