@@ -14,6 +14,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Telecom.Message.Contract\Telecom.Message.Contract.csproj" />
     <ProjectReference Include="..\Telecom.Data\Telecom.Data.csproj" />
+    <ProjectReference Include="..\Telecom.Provider.Client\Telecom.Provider.Client.csproj" />
   </ItemGroup>
 
 </Project>

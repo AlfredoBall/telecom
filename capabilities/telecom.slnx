@@ -1,0 +1,5 @@
+<Solution>
+  <Folder Name="/telecom/migration/">
+    <Project Path="../Telecom.Data.Migration/Telecom.Data.Migration.csproj" />
+  </Folder>
+</Solution>

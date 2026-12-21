@@ -35,8 +35,8 @@ public sealed class QualifyListingWorker(
         QualifyListingMessage? message;
         try
         {
-            message = JsonSerializer.Deserialize<QualifyListingMessage>(
-                args.Message.Body.ToMemory().Span);
+            message = ServiceBusMessageSerializer.Deserialize<QualifyListingMessage>(
+                args.Message.Body);
         }
         catch (JsonException ex)
         {

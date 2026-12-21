@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <UserSecretsId>29cc042d-d0ae-4200-b850-5b7fc39f9363</UserSecretsId>
@@ -12,6 +12,10 @@
     <PackageReference Include="Aspire.Hosting.AppHost" Version="17.0.2" />
     <PackageReference Include="Aspire.Hosting.Azure.ServiceBus" Version="17.0.2" />
     <PackageReference Include="Aspire.Hosting.Dotnet" Version="17.0.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Telecom.Aspire.Workflow\Telecom.Aspire.Workflow.csproj" />
   </ItemGroup>
 
 </Project>

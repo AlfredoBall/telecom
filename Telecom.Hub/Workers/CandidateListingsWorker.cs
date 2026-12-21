@@ -35,8 +35,8 @@ public sealed class CandidateListingsWorker(
         CandidateListingMessage? message;
         try
         {
-            message = JsonSerializer.Deserialize<CandidateListingMessage>(
-                args.Message.Body.ToMemory().Span);
+            message = ServiceBusMessageSerializer.Deserialize<CandidateListingMessage>(
+                args.Message.Body);
         }
         catch (JsonException ex)
         {

@@ -1,11 +1,5 @@
-using Telecom.Aspire;
+using Telecom.Aspire.Workflow;
 
 var builder = DistributedApplication.CreateBuilder(args);
-
-var messaging = builder.AddAppMessaging();
-
-builder.AddDotnetProject("hub", "../Telecom.Hub/Telecom.Hub.csproj")
-    .WithReference(messaging)
-    .WaitFor(messaging);
-
+builder.AddTelecomWorkflows();
 builder.Build().Run();

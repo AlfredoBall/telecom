@@ -6,4 +6,20 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <ItemGroup>
+    <PackageReference Include="Amiasea.Aspire.Workflow.Contract" Version="1.0.10" />
+    <PackageReference Include="Aspire.Hosting.Azure.ServiceBus" Version="17.0.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Aspire.Hosting" Version="17.0.2" />
+
+    <PackageReference Include="Aspire.Hosting.Dotnet" Version="17.0.2" />
+    
+    <PackageReference Include="Aspire.Hosting.Azure.Sql" Version="17.0.2" />
+    <PackageReference Include="Aspire.Hosting.Azure.AppContainers" Version="17.0.2" />
+    
+    <PackageReference Include="JasperFx" Version="3.24.0" />
+  </ItemGroup>
+
 </Project>

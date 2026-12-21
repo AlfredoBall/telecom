@@ -35,8 +35,8 @@ public sealed class ItemizeListingWorker(
         ItemizeListingMessage? message;
         try
         {
-            message = JsonSerializer.Deserialize<ItemizeListingMessage>(
-                args.Message.Body.ToMemory().Span);
+            message = ServiceBusMessageSerializer.Deserialize<ItemizeListingMessage>(
+                args.Message.Body);
         }
         catch (JsonException ex)
         {

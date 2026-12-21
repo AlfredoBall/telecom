@@ -6,4 +6,8 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\Telecom.Data\Telecom.Data.csproj" />
+  </ItemGroup>
+
 </Project>

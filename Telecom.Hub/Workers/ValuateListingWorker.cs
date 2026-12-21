@@ -35,8 +35,8 @@ public sealed class ValuateListingWorker(
         ValuateListingMessage? message;
         try
         {
-            message = JsonSerializer.Deserialize<ValuateListingMessage>(
-                args.Message.Body.ToMemory().Span);
+            message = ServiceBusMessageSerializer.Deserialize<ValuateListingMessage>(
+                args.Message.Body);
         }
         catch (JsonException ex)
         {

@@ -128,7 +128,8 @@ public class TelecomDbContext(DbContextOptions<TelecomDbContext> options)
 			entity.Property(x => x.SearchInstructions).HasMaxLength(2000);
 			entity.HasIndex(x => new { x.SearchCampaignId, x.SourceProviderId });
 			entity.HasMany(x => x.DiscoveredListings).WithOne(x => x.SearchSourceConfig)
-				.HasForeignKey(x => x.SearchSourceConfigId);
+				.HasForeignKey(x => x.SearchSourceConfigId)
+				.OnDelete(DeleteBehavior.Restrict);
 			entity.HasMany(x => x.Quotas).WithOne(x => x.SearchSourceConfig)
 				.HasForeignKey(x => x.SearchSourceConfigId);
 		});
@@ -307,7 +308,8 @@ public class TelecomDbContext(DbContextOptions<TelecomDbContext> options)
 			entity.Property(x => x.CurrencyCode).HasMaxLength(3).IsRequired();
 			entity.HasIndex(x => new { x.DiscoveredListingId, x.EstimatedAt });
 			entity.HasMany(x => x.Evidence).WithOne(x => x.ListingValuation)
-				.HasForeignKey(x => x.ListingValuationId);
+				.HasForeignKey(x => x.ListingValuationId)
+				.OnDelete(DeleteBehavior.Restrict);
 		});
 
 		modelBuilder.Entity<ListingValuationEvidence>(entity =>
@@ -570,7 +572,8 @@ public class TelecomDbContext(DbContextOptions<TelecomDbContext> options)
 			entity.HasMany(x => x.Questions).WithOne(x => x.PurchaseOrder)
 				.HasForeignKey(x => x.PurchaseOrderId);
 			entity.HasMany(x => x.SellerInteractions).WithOne(x => x.PurchaseOrder)
-				.HasForeignKey(x => x.PurchaseOrderId);
+				.HasForeignKey(x => x.PurchaseOrderId)
+				.OnDelete(DeleteBehavior.Restrict);
 			entity.HasMany(x => x.StatusHistory).WithOne(x => x.PurchaseOrder)
 				.HasForeignKey(x => x.PurchaseOrderId);
 			entity.HasMany(x => x.Shipments).WithOne(x => x.PurchaseOrder)
