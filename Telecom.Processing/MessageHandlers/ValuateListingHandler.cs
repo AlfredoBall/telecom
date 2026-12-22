@@ -2,12 +2,14 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Telecom.Data;
 using Telecom.Data.Entity.Listing;
-using Telecom.Message.Contract;
+using Telecom.Contract.Message;
+using Telecom.Processing.Services;
 
-namespace Telecom.Message.Processing.MessageHandlers;
+namespace Telecom.Processing.MessageHandlers;
 
 public sealed class ValuateListingHandler(
     TelecomDbContext db,
+    CampaignQuotaService quotaService,
     ILogger<ValuateListingHandler> logger)
 {
     public async Task HandleAsync(ValuateListingMessage command, CancellationToken ct)
@@ -19,14 +21,38 @@ public sealed class ValuateListingHandler(
             .ThenInclude(i => i.InventoryProduct)
             .FirstOrDefaultAsync(l => l.Id == command.DiscoveredListingId, ct);
 
-        if (listing is null) return;
+        if (listing is null)
+        {
+            logger.LogWarning("DiscoveredListing {Id} not found", command.DiscoveredListingId);
+            return;
+        }
+
+        if (await db.ListingProcessingRuns.AnyAsync(
+                item => item.DiscoveredListingId == listing.Id &&
+                        item.Stage == ListingProcessingStage.Valuation &&
+                        item.Status == ListingProcessingStatus.Succeeded,
+                ct))
+        {
+            return;
+        }
+
+        await quotaService.ConsumeAsync(
+            listing.SearchCampaignId,
+            listing.SearchSourceConfigId,
+            Telecom.Data.Entity.Campaign.CampaignQuotaMetric.ProcessingRuns,
+            1,
+            DateTime.UtcNow,
+            ct);
 
         var run = new ListingProcessingRun
         {
             DiscoveredListingId = listing.Id,
             Stage = ListingProcessingStage.Valuation,
             Status = ListingProcessingStatus.Running,
-            Attempt = 1,
+            Attempt = await db.ListingProcessingRuns.CountAsync(
+                item => item.DiscoveredListingId == listing.Id &&
+                        item.Stage == ListingProcessingStage.Valuation,
+                ct) + 1,
             ModelName = "stub-valuation-v1",
             StartedAt = DateTime.UtcNow
         };
@@ -44,6 +70,11 @@ public sealed class ValuateListingHandler(
             }
 
             listing.TotalEstimatedResaleValue = totalResale;
+            ListingStatusTransitions.SetStatus(
+                db,
+                listing,
+                ListingIntakeStatus.Processed,
+                "Listing valuation completed.");
 
             var valuation = new ListingValuation
             {
@@ -68,13 +99,19 @@ public sealed class ValuateListingHandler(
 
             // Later: publish GenerateListingDraftMessage if desired
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger.LogError(ex, "Valuation failed for ListingId={ListingId}", listing.Id);
             run.Status = ListingProcessingStatus.Failed;
             run.FailureReason = ex.Message;
             run.CompletedAt = DateTime.UtcNow;
+            ListingStatusTransitions.SetStatus(
+                db,
+                listing,
+                ListingIntakeStatus.Failed,
+                ex.Message);
             await db.SaveChangesAsync(ct);
+            throw;
         }
     }
 }

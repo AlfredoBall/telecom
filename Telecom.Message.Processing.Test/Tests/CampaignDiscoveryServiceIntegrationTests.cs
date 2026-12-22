@@ -1,14 +1,14 @@
 using Microsoft.EntityFrameworkCore;
 using Moq;
 using Telecom.Data.Entity.Listing;
-using Telecom.Message.Processing.Test.Fixtures;
-using Telecom.Message.Processing.Test.Mocks;
-using Telecom.Message.Processing.Test.Seeding;
-using Telecom.Message.Contract;
-using Telecom.Message.Processing.Services;
+using Telecom.Processing.Test.Fixtures;
+using Telecom.Processing.Test.Mocks;
+using Telecom.Processing.Test.Seeding;
+using Telecom.Contract.Message;
+using Telecom.Processing.Services;
 using Wolverine;
 
-namespace Telecom.Message.Processing.Test;
+namespace Telecom.Processing.Test;
 
 public sealed class CampaignDiscoveryServiceIntegrationTests(
     CampaignDiscoveryTestFixture fixture)
@@ -35,7 +35,9 @@ public sealed class CampaignDiscoveryServiceIntegrationTests(
         var service = new CampaignDiscoveryService(
             db,
             new MockListingDiscoveryAgent(),
-            messageBus.Object);
+            messageBus.Object,
+            new Telecom.Processing.Mappings.ContractEntityMapper(),
+            new Telecom.Processing.Services.CampaignQuotaService(db));
         const string correlationId = "panasonic-first-step";
 
         var discovered = await service.DiscoverAsync(
@@ -49,11 +51,20 @@ public sealed class CampaignDiscoveryServiceIntegrationTests(
             .OrderBy(listing => listing.Id)
             .ToArrayAsync();
         var expectedResults = campaign.Targets
+            .Select(target => new Telecom.Contract.Record.SearchTargetRecord(
+                target.Id,
+                target.FuzzyQuery,
+                target.SearchInstructions,
+                target.IsPartOrComponent,
+                target.EstimatedResaleValue))
             .SelectMany(PanasonicCampaignSeed.MockAiSearchResults)
             .ToArray();
 
         Assert.Equal(expectedResults.Length, discovered.Count);
         Assert.Equal(expectedResults.Length, persistedListings.Length);
+        Assert.Equal(4, await db.CampaignQuotaUsages
+            .Where(usage => usage.CampaignQuota.SearchCampaignId == campaign.Id)
+            .SumAsync(usage => usage.UnitsConsumed));
         Assert.All(persistedListings, listing =>
         {
             Assert.Equal(campaign.Id, listing.SearchCampaignId);

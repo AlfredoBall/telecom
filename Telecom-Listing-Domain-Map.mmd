@@ -1,0 +1,70 @@
+flowchart LR
+    subgraph setup["Campaign and source configuration · Telecom.Data"]
+        SC["SearchCampaign<br/>discovery + valuation prompts"]
+        ST["SearchTarget<br/>fuzzy query + instructions"]
+        SSC["SearchSourceConfig<br/>provider + endpoint + instructions"]
+        SP["SourceProvider<br/>code / type / enabled"]
+        CQ["CampaignQuota"]
+        CQU["CampaignQuotaUsage"]
+        SC -- "1 to many" --> ST
+        SC -- "1 to many" --> SSC
+        SP -- "1 to many" --> SSC
+        SC -- "1 to many" --> CQ
+        SSC -. "optional scope" .-> CQ
+        CQ -- "1 to many" --> CQU
+    end
+
+    subgraph listing["Canonical listing aggregate"]
+        DL["DiscoveredListing<br/>URL, raw content, asking price<br/>status, seller, total estimate"]
+        SH["ListingStatusHistory<br/>status transition + reason"]
+        RUN["ListingProcessingRun<br/>stage, attempt, snapshots, outcome"]
+        MEDIA["ListingMedia<br/>image URL + vision summary"]
+        CRAIG["CraigslistListingDetails<br/>optional 1:1 extension"]
+        EBAY["EbayListingDetails<br/>optional 1:1 extension"]
+        DRAFT["MarketplaceListingDraft<br/>planned downstream workflow"]
+        DL -- "1 to many" --> SH
+        DL -- "1 to many" --> RUN
+        DL -- "1 to many" --> MEDIA
+        DL -- "0..1" --> CRAIG
+        DL -- "0..1" --> EBAY
+        DL -- "1 to many" --> DRAFT
+    end
+
+    subgraph itemization["Itemization and product catalog"]
+        IP["ItemizedProduct<br/>guessed identity + quantity<br/>confidence + cost snapshots"]
+        PRODUCT["InventoryProduct<br/>catalog key + reference price<br/>baseline max buy price"]
+        COMPONENT["ProductComponent<br/>product composition"]
+        DL -- "1 to many" --> IP
+        MEDIA -. "optional source image" .-> IP
+        PRODUCT -- "1 to many matches" --> IP
+        PRODUCT -- "self composition" --> COMPONENT
+    end
+
+    subgraph valuation["Valuation and evidence"]
+        VAL["ListingValuation<br/>estimate + confidence + reasoning"]
+        EVIDENCE["ListingValuationEvidence<br/>price + source type + sample count"]
+        COMP["MarketComparable<br/>external listing snapshot"]
+        COMP_CONFIG["ComparisonSourceConfig"]
+        DL -- "1 to many" --> VAL
+        VAL -- "1 to many" --> EVIDENCE
+        IP -. "optional attribution" .-> EVIDENCE
+        PRODUCT -. "owned-inventory evidence" .-> EVIDENCE
+        COMP_CONFIG -. "external-market evidence" .-> EVIDENCE
+        COMP_CONFIG -- "1 to many" --> COMP
+        IP -- "1 to many" --> COMP
+    end
+
+    SC --> DL
+    SSC --> DL
+
+    WORKERS["Handler read/write intersections<br/><br/>CampaignDiscoveryService: reads SearchCampaign, SearchTarget, SearchSourceConfig, SourceProvider; creates DiscoveredListing.<br/><br/>QualifyListingHandler: reads listing + campaign; updates DiscoveredListing; writes ListingStatusHistory + ListingProcessingRun.<br/><br/>ItemizeListingHandler: reads listing + media + inventory; writes ItemizedProduct + ListingProcessingRun; may create a stub InventoryProduct.<br/><br/>ValuateListingHandler: reads itemized products + inventory price; writes ListingValuation + ListingProcessingRun; updates DiscoveredListing total."]
+
+    NOTE["Modeled but not populated by these handlers: CampaignQuota/Usage, source-specific extensions, MarketComparable, ListingValuationEvidence, MarketplaceListingDraft.<br/><br/>Current valuation uses InventoryProduct.Price; eBay comparable weighting is future behavior."]
+    classDef entity fill:#e8f1fb,stroke:#376a9b,color:#102a43;
+    classDef modeled fill:#fff3d6,stroke:#b27a00,color:#4a3400;
+    classDef panel fill:#eaf6ed,stroke:#3b7d4a,color:#16351d;
+    classDef caveat fill:#fff0ee,stroke:#b84235,color:#5a1d17;
+    class SC,ST,SSC,SP,CQU,DL,SH,RUN,MEDIA,IP,PRODUCT,COMPONENT,VAL,COMP_CONFIG entity;
+    class CQ,CRAIG,EBAY,DRAFT,EVIDENCE,COMP modeled;
+    class WORKERS panel;
+    class NOTE caveat;

@@ -2,13 +2,15 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Telecom.Data;
 using Telecom.Data.Entity.Listing;
-using Telecom.Message.Contract;
+using Telecom.Contract.Message;
+using Telecom.Processing.Services;
 using Wolverine;
 
-namespace Telecom.Message.Processing.MessageHandlers;
+namespace Telecom.Processing.MessageHandlers;
 
 public sealed class ItemizeListingHandler(
     TelecomDbContext db,
+    CampaignQuotaService quotaService,
     ILogger<ItemizeListingHandler> logger)
 {
     public async Task HandleAsync(ItemizeListingMessage command, IMessageBus bus, CancellationToken ct)
@@ -27,19 +29,43 @@ public sealed class ItemizeListingHandler(
         }
 
         if (listing.Status != ListingIntakeStatus.Qualified &&
-            listing.Status != ListingIntakeStatus.PendingProcessing)
+            listing.Status != ListingIntakeStatus.PendingProcessing &&
+            listing.Status != ListingIntakeStatus.Failed)
         {
             logger.LogInformation("Listing {Id} is in status {Status} – skipping itemization",
                 listing.Id, listing.Status);
             return;
         }
 
+        if (await db.ListingProcessingRuns.AnyAsync(
+                run => run.DiscoveredListingId == listing.Id &&
+                       run.Stage == ListingProcessingStage.Itemization &&
+                       run.Status == ListingProcessingStatus.Succeeded,
+                ct))
+        {
+            await bus.PublishAsync(new ValuateListingMessage(
+                listing.Id,
+                command.CorrelationId));
+            return;
+        }
+
+        await quotaService.ConsumeAsync(
+            listing.SearchCampaignId,
+            listing.SearchSourceConfigId,
+            Telecom.Data.Entity.Campaign.CampaignQuotaMetric.ProcessingRuns,
+            1,
+            DateTime.UtcNow,
+            ct);
+
         var run = new ListingProcessingRun
         {
             DiscoveredListingId = listing.Id,
             Stage = ListingProcessingStage.Itemization,
             Status = ListingProcessingStatus.Running,
-            Attempt = 1,
+            Attempt = await db.ListingProcessingRuns.CountAsync(
+                item => item.DiscoveredListingId == listing.Id &&
+                        item.Stage == ListingProcessingStage.Itemization,
+                ct) + 1,
             ModelName = "stub-itemization-v1",
             InputSnapshotJson = System.Text.Json.JsonSerializer.Serialize(new
             {
@@ -107,8 +133,11 @@ public sealed class ItemizeListingHandler(
                 db.ItemizedProducts.Add(itemized);
             }
 
-            listing.Status = ListingIntakeStatus.Processed; // or a more granular status later
-            listing.StatusChangedAt = DateTime.UtcNow;
+            ListingStatusTransitions.SetStatus(
+                db,
+                listing,
+                ListingIntakeStatus.Processing,
+                "Listing itemization completed; valuation is pending.");
 
             run.Status = ListingProcessingStatus.Succeeded;
             run.OutputSnapshotJson = System.Text.Json.JsonSerializer.Serialize(stubItems);
@@ -117,13 +146,8 @@ public sealed class ItemizeListingHandler(
             await db.SaveChangesAsync(ct);
 
             logger.LogInformation("Itemization complete for ListingId={ListingId}", listing.Id);
-
-            // Continue pipeline
-            await bus.PublishAsync(new ValuateListingMessage(
-                listing.Id,
-                command.CorrelationId));
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger.LogError(ex, "Itemization failed for ListingId={ListingId}", listing.Id);
 
@@ -131,10 +155,18 @@ public sealed class ItemizeListingHandler(
             run.FailureReason = ex.Message;
             run.CompletedAt = DateTime.UtcNow;
 
-            listing.Status = ListingIntakeStatus.Failed;
-            listing.StatusChangedAt = DateTime.UtcNow;
+            ListingStatusTransitions.SetStatus(
+                db,
+                listing,
+                ListingIntakeStatus.Failed,
+                ex.Message);
 
             await db.SaveChangesAsync(ct);
+            throw;
         }
+
+        await bus.PublishAsync(new ValuateListingMessage(
+            listing.Id,
+            command.CorrelationId));
     }
 }

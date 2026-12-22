@@ -17,9 +17,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Telecom.Message.Contract\Telecom.Message.Contract.csproj" />
-    <ProjectReference Include="..\Telecom.Message.Processing\Telecom.Message.Processing.csproj" />
-    <ProjectReference Include="..\Telecom.Provider.Client\Telecom.Provider.Client.csproj" />
-    <ProjectReference Include="..\Telecom.Data\Telecom.Data.csproj" />
+    <ProjectReference Include="..\Telecom.Contract\Telecom.Contract.csproj" />
+    <ProjectReference Include="..\Telecom.Processing\Telecom.Processing.csproj" />
   </ItemGroup>
 </Project>

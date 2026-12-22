@@ -1,14 +1,13 @@
+using Telecom.Contract.Record;
 using Telecom.Data.Entity.Campaign;
-using Telecom.Data.Entity.Source;
-using Telecom.Provider.Client.AI;
 
-namespace Telecom.Message.Processing.Test.Seeding;
+namespace Telecom.Processing.Test.Seeding;
 
 public static class PanasonicCampaignSeed
 {
-    public static SearchCampaign CreateActiveCampaign()
+    public static Telecom.Data.Entity.Campaign.SearchCampaign CreateActiveCampaign()
     {
-        return new SearchCampaign
+        return new Telecom.Data.Entity.Campaign.SearchCampaign
         {
             Name = "Panasonic Business Phone Systems - Lot Buys",
             IsActive = true,
@@ -21,14 +20,14 @@ public static class PanasonicCampaignSeed
             MinimumTargetMargin = 0.35m,
             Targets =
             {
-                new SearchTarget
+                new Telecom.Data.Entity.Campaign.SearchTarget
                 {
                     FuzzyQuery = "Panasonic KX-TDA / KX-NS system lot",
                     SearchInstructions = "Look for multi-unit office/phone system lots, preferably with handsets and power supplies.",
                     IsPartOrComponent = false,
                     EstimatedResaleValue = 450m
                 },
-                new SearchTarget
+                new Telecom.Data.Entity.Campaign.SearchTarget
                 {
                     FuzzyQuery = "Panasonic cordless business phone multi-handset kit lot",
                     SearchInstructions = "Bulk cordless systems sold as a lot.",
@@ -38,20 +37,35 @@ public static class PanasonicCampaignSeed
             },
             SearchSources =
             {
-                new SearchSourceConfig
+                new Telecom.Data.Entity.Source.SearchSourceConfig
                 {
                     SourceProviderId = 2,
                     IsEnabled = true,
                     SearchInstructions = "Search Craigslist for complete Panasonic business phone systems."
                 }
+            },
+            Quotas =
+            {
+                new CampaignQuota
+                {
+                    Metric = CampaignQuotaMetric.SearchRequests,
+                    Window = CampaignQuotaWindow.PerRun,
+                    MaximumUnits = 2
+                },
+                new CampaignQuota
+                {
+                    Metric = CampaignQuotaMetric.CandidateListings,
+                    Window = CampaignQuotaWindow.PerRun,
+                    MaximumUnits = 2
+                }
             }
         };
     }
 
-    public static IReadOnlyList<DiscoveredListingDraft> MockAiSearchResults(SearchTarget target) =>
+    public static IReadOnlyList<DiscoveredListingRecord> MockAiSearchResults(SearchTargetRecord target) =>
     [
         target.FuzzyQuery.Contains("KX-TDA", StringComparison.OrdinalIgnoreCase)
-            ? new DiscoveredListingDraft(
+            ? new DiscoveredListingRecord(
                 "https://example.com/listings/panasonic-kx-lot-123",
                 "Panasonic KX-TDA100 system + 12 handsets - LOT",
                 "Complete office system, working when removed. Includes bases, handsets, power supplies.",
@@ -59,7 +73,7 @@ public static class PanasonicCampaignSeed
                 "USD",
                 "cl-panasonic-lot-001",
                 "OfficeLiquidator")
-            : new DiscoveredListingDraft(
+            : new DiscoveredListingRecord(
                 "https://example.com/listings/panasonic-cordless-kit-456",
                 "Panasonic business cordless phone multi-handset kit",
                 "Four handsets, charging bases, and power supplies included.",

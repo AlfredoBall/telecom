@@ -1,6 +1,6 @@
-namespace Telecom.Provider.Client.AI;
+namespace Telecom.Contract.Record;
 
-public sealed record DiscoveredListingDraft(
+public sealed record DiscoveredListingRecord(
     string ListingUrl,
     string RawTitle,
     string? RawDescription,

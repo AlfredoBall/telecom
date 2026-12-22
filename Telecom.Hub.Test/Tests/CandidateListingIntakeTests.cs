@@ -7,7 +7,7 @@ using Telecom.Data.Entity.Campaign;
 using Telecom.Data.Entity.Listing;
 using Telecom.Data.Entity.Source;
 using Telecom.Hub.Test.Fixtures;
-using Telecom.Message.Contract;
+using Telecom.Contract.Message;
 
 namespace Telecom.Hub.Test;
 
@@ -122,20 +122,17 @@ public sealed class CandidateListingIntakeTests(
             .SingleAsync();
 
         await using var client = fixture.CreateServiceBusClient();
-        await using var intakeReceiver = client.CreateReceiver("candidate-listings", "intake");
+        await using var intakeReceiver = client.CreateReceiver("candidate-listings");
         var pendingMessages = await intakeReceiver.PeekMessagesAsync(10);
         await using var deadLetterReceiver = client.CreateReceiver(
             "candidate-listings",
-            "intake",
             new ServiceBusReceiverOptions { SubQueue = SubQueue.DeadLetter });
         var deadLetterMessages = await deadLetterReceiver.PeekMessagesAsync(10);
         await using var processingReceiver = client.CreateReceiver(
-            "listing-processing",
-            "qualification");
+            "listing-qualification");
         var processingMessages = await processingReceiver.PeekMessagesAsync(10);
         await using var processingDeadLetterReceiver = client.CreateReceiver(
-            "listing-processing",
-            "qualification",
+            "listing-qualification",
             new ServiceBusReceiverOptions { SubQueue = SubQueue.DeadLetter });
         var processingDeadLetters = await processingDeadLetterReceiver.PeekMessagesAsync(10);
         var processingDeadLetterDetails = string.Join(

@@ -1,5 +1,4 @@
-// Telecom.Message.Contract/GenerateListingDraftMessage.cs
-namespace Telecom.Message.Contract;
+namespace Telecom.Contract.Message;
 
 public sealed record GenerateListingDraftMessage(
     int DiscoveredListingId,

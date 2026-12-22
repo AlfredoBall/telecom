@@ -1,5 +1,4 @@
-// Telecom.Message.Contract/ValuateListingMessage.cs
-namespace Telecom.Message.Contract;
+namespace Telecom.Contract.Message;
 
 public sealed record ValuateListingMessage(
     int DiscoveredListingId,

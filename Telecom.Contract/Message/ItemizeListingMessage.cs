@@ -1,5 +1,4 @@
-// Telecom.Message.Contract/ItemizeListingMessage.cs
-namespace Telecom.Message.Contract;
+namespace Telecom.Contract.Message;
 
 public sealed record ItemizeListingMessage(
     int DiscoveredListingId,

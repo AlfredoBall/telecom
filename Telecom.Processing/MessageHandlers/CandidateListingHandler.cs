@@ -1,8 +1,8 @@
 using Microsoft.Extensions.Logging;
-using Telecom.Message.Contract;
+using Telecom.Contract.Message;
 using Wolverine;
 
-namespace Telecom.Message.Processing.MessageHandlers;
+namespace Telecom.Processing.MessageHandlers;
 
 public sealed class CandidateListingHandler(ILogger<CandidateListingHandler> logger)
 {

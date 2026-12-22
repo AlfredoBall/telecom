@@ -22,7 +22,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Telecom.Common.Test\TelecomCommon.Test.csproj" />
     <ProjectReference Include="..\Telecom.Data\Telecom.Data.csproj" />
-    <ProjectReference Include="..\Telecom.Message.Contract\Telecom.Message.Contract.csproj" />
+    <ProjectReference Include="..\Telecom.Contract\Telecom.Contract.csproj" />
     <ProjectReference Include="..\Telecom.Hub\Telecom.Hub.csproj" />
     <ProjectReference Include="..\Telecom.Aspire\Telecom.Aspire.csproj" IsAspireHost="true" />
   </ItemGroup>

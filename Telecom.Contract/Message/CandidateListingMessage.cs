@@ -1,5 +1,4 @@
-// Telecom.Message.Contract/CandidateListingMessage.cs
-namespace Telecom.Message.Contract;
+namespace Telecom.Contract.Message;
 
 /// <summary>
 /// Entry-point message after a listing has been discovered and persisted.

@@ -1,0 +1,96 @@
+flowchart LR
+    subgraph campaign["Campaign setup · Telecom.Data"]
+        SC["SearchCampaign<br/>discovery instructions"]
+        ST["SearchTarget<br/>fuzzy query + instructions"]
+        SSC["SearchSourceConfig<br/>enabled source + config"]
+        SP["SourceProvider<br/>Craigslist / eBay"]
+        CQ["CampaignQuota + Usage<br/>modeled; not enforced here"]
+        SC --> ST
+        SC --> SSC
+        SP --> SSC
+        SC --> CQ
+        SSC --> CQ
+    end
+
+    subgraph processing["Telecom.Processing"]
+        DISC["CampaignDiscoveryService<br/>callable service; not a Hub worker"]
+        CANDH["CandidateListingHandler"]
+        QUALH["QualifyListingHandler"]
+        ITEMH["ItemizeListingHandler"]
+        VALH["ValuateListingHandler"]
+    end
+
+    subgraph sql["Telecom.Data · SQL Server"]
+        LIST["DiscoveredListing<br/>canonical listing + intake status"]
+        AUDIT["ListingProcessingRun<br/>per-stage outcome snapshots"]
+        HISTORY["ListingStatusHistory"]
+        MEDIA["ListingMedia"]
+        ITEMS["ItemizedProduct"]
+        PRODUCT["InventoryProduct<br/>catalog + reference price"]
+        VALUATION["ListingValuation<br/>estimate + confidence"]
+    end
+
+    subgraph bus["Azure Service Bus · emulator topology"]
+        SOURCING["Queue: sourcing<br/>provisioned; no worker found"]
+        CANDTOPIC(["Topic: candidate-listings"])
+        INTAKE(["Subscription: intake"])
+        PROCTOPIC(["Topic: listing-processing"])
+        QUALSUB(["Subscription: qualification"])
+        ITEMSUB(["Subscription: itemization"])
+        VALSUB(["Subscription: valuation"])
+        DRAFTSUB(["Subscription: draft-generation<br/>no worker enabled"])
+        CANDTOPIC --> INTAKE
+        PROCTOPIC -. "topic fan-out · no filters configured" .-> QUALSUB
+        PROCTOPIC -. "topic fan-out · no filters configured" .-> ITEMSUB
+        PROCTOPIC -. "topic fan-out · no filters configured" .-> VALSUB
+        PROCTOPIC -. "topic fan-out · no filters configured" .-> DRAFTSUB
+    end
+
+    subgraph hub["Telecom.Hub · BackgroundService consumers"]
+        CANDW["CandidateListingsWorker"]
+        QUALW["QualifyListingWorker"]
+        ITEMW["ItemizeListingWorker"]
+        VALW["ValuateListingWorker"]
+    end
+
+    CALLER["Campaign discovery caller<br/>(outside these three projects)"] --> DISC
+    SC --> DISC
+    ST --> DISC
+    SSC --> DISC
+    DISC -->|"persist discovered rows"| LIST
+    DISC -. "Publish CandidateListingMessage<br/>destination route is not explicit in Hub Program" .-> CANDTOPIC
+
+    INTAKE --> CANDW --> CANDH
+    CANDH -. "Publish QualifyListingMessage<br/>explicitly routed to listing-processing" .-> PROCTOPIC
+
+    QUALSUB --> QUALW --> QUALH
+    QUALH -->|"read listing + campaign"| LIST
+    QUALH -->|"write run"| AUDIT
+    QUALH -->|"write qualification transition"| HISTORY
+    QUALH -. "if valuable: publish ItemizeListingMessage<br/>no explicit route in Hub Program" .-> PROCTOPIC
+
+    ITEMSUB --> ITEMW --> ITEMH
+    ITEMH -->|"read listing + media"| LIST
+    ITEMH --> MEDIA
+    ITEMH -->|"write itemization + run"| ITEMS
+    ITEMH -->|"reuse or create stub product"| PRODUCT
+    ITEMH -. "publish ValuateListingMessage<br/>no explicit route in Hub Program" .-> PROCTOPIC
+
+    VALSUB --> VALW --> VALH
+    VALH -->|"read itemized products + catalog price"| ITEMS
+    VALH --> PRODUCT
+    VALH -->|"write estimate + run; update total"| VALUATION
+    VALH --> LIST
+
+    NOTE["Current-state notes:<br/>• Every processing-topic message is delivered to every subscription unless rules are added.<br/>• Each worker deserializes a different message contract; shared fields can make cross-stage delivery hazardous.<br/>• Qualification is the only message type explicitly routed to listing-processing in Hub Program.<br/>• Itemization currently marks a listing Processed before valuation runs.<br/>• Valuation uses InventoryProduct.Price; comparable/evidence-based valuation is modeled, not implemented here."]
+    PROCTOPIC -.-> NOTE
+    classDef data fill:#e8f1fb,stroke:#376a9b,color:#102a43;
+    classDef service fill:#eaf6ed,stroke:#3b7d4a,color:#16351d;
+    classDef busnode fill:#fff3d6,stroke:#b27a00,color:#4a3400;
+    classDef worker fill:#f1eafe,stroke:#7045a0,color:#2c1742;
+    classDef caveat fill:#fff0ee,stroke:#b84235,color:#5a1d17;
+    class SC,ST,SSC,SP,CQ,LIST,AUDIT,HISTORY,MEDIA,ITEMS,PRODUCT,VALUATION data;
+    class DISC,CANDH,QUALH,ITEMH,VALH service;
+    class SOURCING,CANDTOPIC,INTAKE,PROCTOPIC,QUALSUB,ITEMSUB,VALSUB,DRAFTSUB busnode;
+    class CANDW,QUALW,ITEMW,VALW worker;
+    class NOTE caveat;

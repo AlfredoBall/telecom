@@ -1,4 +1,4 @@
-namespace Telecom.Provider.Client.Sources;
+namespace Telecom.Contract.Sources;
 
 public enum SourceInteractionChannel
 {

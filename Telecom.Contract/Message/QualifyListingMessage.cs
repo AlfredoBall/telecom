@@ -1,5 +1,4 @@
-// Telecom.Message.Contract/QualifyListingMessage.cs
-namespace Telecom.Message.Contract;
+namespace Telecom.Contract.Message;
 
 public sealed record QualifyListingMessage(
     int DiscoveredListingId,

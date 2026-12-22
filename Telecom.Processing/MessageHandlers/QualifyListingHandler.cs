@@ -2,13 +2,15 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Telecom.Data;
 using Telecom.Data.Entity.Listing;
-using Telecom.Message.Contract;
+using Telecom.Contract.Message;
+using Telecom.Processing.Services;
 using Wolverine;
 
-namespace Telecom.Message.Processing.MessageHandlers;
+namespace Telecom.Processing.MessageHandlers;
 
 public sealed class QualifyListingHandler(
     TelecomDbContext db,
+    CampaignQuotaService quotaService,
     ILogger<QualifyListingHandler> logger)
 {
     public async Task HandleAsync(QualifyListingMessage command, IMessageBus bus, CancellationToken ct)
@@ -33,8 +35,22 @@ public sealed class QualifyListingHandler(
         {
             logger.LogInformation("Listing {Id} already in terminal status {Status} – skipping",
                 listing.Id, listing.Status);
+            if (listing.Status == ListingIntakeStatus.Qualified)
+            {
+                await bus.PublishAsync(new ItemizeListingMessage(
+                    listing.Id,
+                    command.CorrelationId));
+            }
             return;
         }
+
+        await quotaService.ConsumeAsync(
+            listing.SearchCampaignId,
+            listing.SearchSourceConfigId,
+            Telecom.Data.Entity.Campaign.CampaignQuotaMetric.ProcessingRuns,
+            1,
+            DateTime.UtcNow,
+            ct);
 
         // Start a processing run
         var run = new ListingProcessingRun
@@ -42,7 +58,10 @@ public sealed class QualifyListingHandler(
             DiscoveredListingId = listing.Id,
             Stage = ListingProcessingStage.Qualification,
             Status = ListingProcessingStatus.Running,
-            Attempt = 1,
+            Attempt = await db.ListingProcessingRuns.CountAsync(
+                item => item.DiscoveredListingId == listing.Id &&
+                        item.Stage == ListingProcessingStage.Qualification,
+                ct) + 1,
             ModelName = "stub-qualification-v1", // later → real LiteLLM model name
             InputSnapshotJson = System.Text.Json.JsonSerializer.Serialize(new
             {
@@ -54,6 +73,7 @@ public sealed class QualifyListingHandler(
             StartedAt = DateTime.UtcNow
         };
         db.ListingProcessingRuns.Add(run);
+        var continuePipeline = false;
 
         try
         {
@@ -66,18 +86,11 @@ public sealed class QualifyListingHandler(
             listing.IsDeemedValuable = isValuable;
             listing.AiValuationReasoning = reasoning;
 
-            var previousStatus = listing.Status;
-            listing.Status = isValuable ? ListingIntakeStatus.Qualified : ListingIntakeStatus.Rejected;
-            listing.StatusChangedAt = DateTime.UtcNow;
-
-            db.ListingStatusHistory.Add(new ListingStatusHistory
-            {
-                DiscoveredListingId = listing.Id,
-                PreviousStatus = previousStatus,
-                Status = listing.Status,
-                Reason = reasoning,
-                ChangedAt = DateTime.UtcNow
-            });
+            ListingStatusTransitions.SetStatus(
+                db,
+                listing,
+                isValuable ? ListingIntakeStatus.Qualified : ListingIntakeStatus.Rejected,
+                reasoning);
 
             run.Status = ListingProcessingStatus.Succeeded;
             run.OutputSnapshotJson = System.Text.Json.JsonSerializer.Serialize(new
@@ -89,20 +102,14 @@ public sealed class QualifyListingHandler(
             run.CompletedAt = DateTime.UtcNow;
 
             await db.SaveChangesAsync(ct);
+            continuePipeline = isValuable;
 
             logger.LogInformation(
                 "Qualification complete for ListingId={ListingId}. Result={Status}",
                 listing.Id, listing.Status);
 
-            // Continue the pipeline only when qualified
-            if (isValuable)
-            {
-                await bus.PublishAsync(new ItemizeListingMessage(
-                    listing.Id,
-                    command.CorrelationId));
-            }
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger.LogError(ex, "Qualification failed for ListingId={ListingId}", listing.Id);
 
@@ -110,20 +117,21 @@ public sealed class QualifyListingHandler(
             run.FailureReason = ex.Message;
             run.CompletedAt = DateTime.UtcNow;
 
-            listing.Status = ListingIntakeStatus.Failed;
-            listing.StatusChangedAt = DateTime.UtcNow;
-
-            db.ListingStatusHistory.Add(new ListingStatusHistory
-            {
-                DiscoveredListingId = listing.Id,
-                PreviousStatus = ListingIntakeStatus.PendingProcessing, // or whatever it was
-                Status = ListingIntakeStatus.Failed,
-                Reason = ex.Message,
-                ChangedAt = DateTime.UtcNow
-            });
+            ListingStatusTransitions.SetStatus(
+                db,
+                listing,
+                ListingIntakeStatus.Failed,
+                ex.Message);
 
             await db.SaveChangesAsync(ct);
-            // Optionally rethrow or dead-letter depending on your retry policy
+            throw;
+        }
+
+        if (continuePipeline)
+        {
+            await bus.PublishAsync(new ItemizeListingMessage(
+                listing.Id,
+                command.CorrelationId));
         }
     }
 

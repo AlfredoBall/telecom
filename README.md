@@ -1,52 +1,96 @@
-There should be a core listing data model, but then it should extend to custom source entity types for craigslist or Ebay, but I don't want to capture absolutely all of the information, only what is needed for processing estimated value.
+# Telecom
 
-The workflow should begin with a campaign where I establish fuzzy search instructions that are more than just search terms. Then the agent will use tools to go and find listings that match, then another processing step that does product itemization which will partially involve image identification where a content's of a lot may need image identification with a confidence rating so Jev might be used here. The processor would make a best guess approximation relevant to how much detail is provided in the listing.
+Telecom is a .NET solution for discovering marketplace listings, recording their processing history, identifying products, and estimating resale value. Its current listing pipeline is an early working slice: the persistence model and Service Bus consumers exist, while qualification, itemization, and valuation still use stub logic.
 
-I want to capture the evolution of the state along the way. Then another processing step will perform a value estimation based on current ebay listings of the same product and weigh it against my own product inventory of pricing so I also need a basic product inventory schema.
+## Solution components
 
-Then another process will generate ebay listings, but that can be stubbed out for now, it will have its own workflow.
+| Project | Current responsibility |
+| --- | --- |
+| `Telecom.Data` | EF Core `TelecomDbContext` and the SQL Server domain model. |
+| `Telecom.Data.Migration` | EF Core migrations and design-time migration support, kept separate from the project that owns the `DbContext`. |
+| `Telecom.Contract` | Entity-independent message and AI/source/shipping interfaces, plus record DTOs shared with processing and provider clients. |
+| `Telecom.Processing` | Mapperly mappings, callable campaign discovery, quota/idempotency handling, and Wolverine handlers for candidate intake, qualification, itemization, and valuation. |
+| `Telecom.Hub` | Aspire-hosted background workers that consume dedicated Service Bus queues and invoke the processing handlers. |
+| `Telecom.Aspire.Workflow` / `Telecom.Aspire` | Aspire workflow and AppHost configuration for SQL Server, migrations, the Service Bus emulator, and Hub startup. |
+| `Telecom.Provider.Client` | Fake-data LiteLLM listing-discovery adapter; source-interaction, purchase-offer, and shipping contracts live in `Telecom.Contract` pending provider-specific clients. |
+| `Telecom.AI.Proxy` | Reserved for LiteLLM proxy configuration/container wiring; it is not a .NET project or the home of `IChatClient` implementations. |
+| `Telecom.Message.Processing.Test` | Service-level integration tests for processing logic. |
+| `Telecom.Hub.Test` | Aspire-hosted tests that exercise Hub and Service Bus configuration. |
 
-I'm thinking of using these tools in front of an AI agent, I will probably generate .NET clients:
+## Listing data model
 
-Craigslist Apify - kiota
+`Telecom.Data` contains both the listing-processing model and broader commerce domains:
 
-https://developer.ebay.com/develop/api/buy/browse_api
+- **Campaign configuration:** `SearchCampaign` stores discovery and valuation instructions. `SearchTarget` holds fuzzy queries and target-specific guidance. `SearchSourceConfig` connects a campaign to an enabled `SourceProvider`; `CampaignQuota` and `CampaignQuotaUsage` model limits and usage.
+- **Canonical listing:** `DiscoveredListing` stores shared listing fields and intake status. Craigslist and eBay-specific data have optional one-to-one detail entities. `ListingStatusHistory` records transitions, while `ListingProcessingRun` stores stage, attempt, model, snapshots, outcome, and failure information.
+- **Media and itemization:** `ListingMedia` stores image references and optional vision summaries. `ItemizedProduct` records a product guess, quantity, identification confidence, optional source media, and cost snapshots.
+- **Product and inventory:** `InventoryProduct` is the shared product catalog, not a physical stock record. `InventoryStockItem` and `InventoryMovement` represent stock separately. Product components, images, pricing proposals, and marketplace draft entities extend these areas.
+- **Valuation:** `ListingValuation`, `ListingValuationEvidence`, `MarketComparable`, and comparison-source configuration provide a model for estimates and supporting evidence. The current valuation handler does not yet populate comparable or evidence records.
+- **Other modeled domains:** procurement, purchase offers and intake, shipping, sales, receivables, and payment applications are represented in the EF model, but are not part of the current Hub listing-processing flow.
 
-I'm not as concerned with the AI setup right now, but I will have a pool of AI agents that handle specific tasks and I'm going to configure it using LiteLLM.
+## Current runtime flow
 
-When I run Aspire, I want the system to start processing. I need to setup a campaign with quotas, and intake should have statuses.
+`SearchCampaignWorkflow` provisions SQL Server and the Telecom database, runs the migration container, then starts the Service Bus emulator and Hub. It can also be configured to start only the database and migrations.
 
-My personal interaction with the data will be its own application with an API and UI but that isn't in scope right now. I'm just concerned with the data capture and configurable schema, not how it gets populated.
+`CampaignDiscoveryService` is a callable service, not a Hub background worker. It loads an active campaign with enabled targets and search sources, maps entities to `Telecom.Contract.Record` values, calls `IListingDiscoveryAgent`, enforces configured search/candidate quotas, removes duplicate listings, persists new records and status history, and publishes a `CandidateListingMessage` for each new listing. The current LiteLLM agent is deliberately a fake-data exercise and emits fictitious `example.test` listings; it does not search Craigslist, eBay, or another marketplace.
 
-Look at my current solution stub and gain an understanding of my approach and flesh it out more, it doesn't need to be complete, just fleshed out and then detail where we can flesh out more.
+In the Hub, `CandidateListingsWorker` consumes the `candidate-listings` queue and invokes `CandidateListingHandler`. The handler publishes a `QualifyListingMessage` to `listing-qualification`. The qualification worker invokes `QualifyListingHandler`, which still applies a simple heuristic, updates the listing status, and records a processing run and status-history entry. Qualified listings proceed to itemization on `listing-itemization`. Itemization still writes a placeholder product and itemized row, sets the listing to `Processing`, and publishes a valuation message to `listing-valuation`. Valuation still estimates value from `InventoryProduct.Price`, writes a `ListingValuation` and processing run, then marks the listing `Processed`.
 
-You don't have to follow what I currently have setup in Telecom.Data, nor do you have to do anything with Telecom.Data.Migration.
+The Aspire workflow also provisions `sourcing` and `draft-generation` queues, but no active worker for either is registered in `Telecom.Hub`. Draft-generation message contracts and data entities exist, but draft generation is not currently handled.
 
-Background Service workers are like their own agents but not AI, AI is purely for the processing steps.
+### Messaging configuration notes
 
-## Initial data model
+Candidate, qualification, itemization, and valuation messages each have an explicit Wolverine queue destination and one corresponding Hub consumer. Dedicated queues replace the previous shared topic/subscription fan-out, so subscription filters are not needed to prevent cross-stage delivery. Any future host that publishes these contracts must configure the same routes. The `draft-generation` queue remains unused until its worker exists.
 
-`Telecom.Data` provides the first-pass persistence model:
+Quota rows are data-driven and can be campaign-wide or scoped to one search source; both applicable limits are enforced. `SearchRequests` counts one agent call per source/target pair, `CandidateListings` counts newly accepted unique listings, and `ProcessingRuns` counts stage attempts (including retries). Hourly, daily, and weekly windows are UTC-aligned. For search and candidate metrics, `PerRun` is anchored to one `DiscoverAsync` invocation; processing-stage `PerRun` usage is currently anchored per message attempt because a persisted campaign-execution identifier does not exist yet. Deduplication uses source-provider ID plus external listing ID when present, otherwise source-provider ID plus absolute URL with its fragment and trailing path slash removed.
 
-- A campaign stores discovery instructions and valuation guidance, with fuzzy search targets, search-source configurations, and configurable quotas. A shared source-provider catalog is configured separately for searching, comparison, purchasing, and listing; each provider can participate in any subset of these roles. For example, Craigslist can be search-only, while eBay can be used for searching, comparison, and listing.
-- A discovered listing is the canonical record for shared listing data. Craigslist and eBay details live in optional one-to-one extensions, so source-specific fields do not have to be forced into the common listing shape.
-- Intake status changes and individual processing runs are recorded separately. Processing runs retain stage, attempt, model, input/output snapshots, and failure details so the listing's evolution can be reconstructed.
-- Listing media and itemized product guesses retain image association and identification confidence. Market-comparable snapshots and versioned valuations provide a place to record the evidence and estimate used for each valuation.
-- `InventoryProduct` is the shared product catalog/key—not a stock record. It stores reference resale price, an in-house baseline maximum purchase price, learned margin, unit weight, and whether the product can be listed by itself. Product-component rows describe a complete product or package and the required quantities of its parts; parts remain products with their own prices even when they are not independently listable.
-- Listing itemization, purchase-order lines, intake lines, and stock lots reference the same catalog product ID. Itemized listings retain the product's baseline purchase-price snapshot, an optional lot adjustment factor, and the estimated per-item cost; these values are separate from the seller's asking price and the resale price. Itemization can group component rows under a complete or incomplete product and retain actual quantities.
-- Physical stock is separate from the product catalog and intake records. Stock lots track on-hand and listing-reserved quantities; a database check prevents listing reservations from exceeding on-hand stock. Reservation totals must be maintained transactionally by the listing workflow.
-- Product images can be sourced or AI-generated for either an individual part or a packaged product. Generation runs capture an inventory snapshot and request at most three images; each generated image has its own pending/approved/rejected review state and may reference the sourced images used to create it.
-- Inventory pricing analysis creates per-product price-update proposals. Each proposal snapshots the current and suggested prices, absolute and percentage differences, brief reasoning, comparison evidence, and approval state. The live inventory price remains unchanged until a proposal is approved and applied.
-- Marketplace listing drafts identify the catalog product and listing quantity, with component lines allocated to specific stock lots. Their workflow remains separate from discovery and valuation; actual eBay publication remains out of scope.
-- Purchase orders use source-specific seller channels, question templates, seller interactions, workflow steps, payment records, and status history. Craigslist question templates use email and include a conditional “why are you selling?” question; eBay templates use marketplace messaging and omit that question. The templates and provider rows are EF seed data.
-- Purchase offers are separate negotiation threads with revision history for AI suggestions, user overrides, approvals/rejections, submissions, and seller counters or decisions. A user override retains the underlying AI suggestion and its own reason; the future submission workflow should require approval before sending an offer to a provider.
-- Once a purchase is finalized and paid, it can create a separate purchase intake. Intake lines preserve the itemized expected product and quantity as estimates; receiving records the verified product and quantity. Only verified receipt creates a positive stock movement, and only a sold transaction creates a negative movement. A listing or unpaid order alone never changes on-hand stock.
-- Monthly purchase budgets track reserved and spent amounts, with the remaining available amount exposed for purchase decisions. Purchase shipments retain weight, quote/insurance costs, carrier label and tracking identifiers—not full carrier responses. USPS, UPS, and FedEx carrier rows are seeded.
-- Sales can create receivables and payments. A receivable application is a reviewable proposal that can be allocated to a sale and optionally a specific inventory sale line; it changes receivable balances only once approved and applied.
-- `Telecom.Provider.Client` has separate `Sources` and `Shippers` interfaces for seller conversations, best-offer submission/status, live rate quotes, label purchase, and tracking. Provider-specific API implementations and credential handling are not included yet.
+## Diagrams
 
-## Follow-up work
+These diagrams focus on the `Telecom.Data`, `Telecom.Hub`, and `Telecom.Processing` slice. Their Service Bus topology predates the dedicated queue change below and should be refreshed before using it as an operational reference.
 
-This is a schema foundation, not a running persistence workflow. The next steps are to create and review an EF Core migration, add a SQL Server resource and connection configuration to Aspire, and then connect the workers to persistence. Worker behavior still needs idempotent intake, transactional quota enforcement, consistent status-history updates, and transaction-safe stock/budget movements.
+- [Listing-processing workflow (SVG)](./Telecom-Listing-Processing-Workflow.svg) · [Mermaid source](./Telecom-Listing-Processing-Workflow.mmd)
+- [Listing domain map (SVG)](./Telecom-Listing-Domain-Map.svg) · [Mermaid source](./Telecom-Listing-Domain-Map.mmd)
 
-Before populating the schema, refine source-provider and role-specific fields against the Craigslist Apify and eBay Browse APIs, decide how media is stored, and define the AI processing-run snapshot/versioning contract. Valuation policy also needs decisions about active versus sold eBay comparables, shipping and fees, condition adjustments, currency conversion, and how inventory pricing affects an estimate. The baseline buy-price and lot adjustment calculations, product-completeness evaluation, transactional listing reservations, generated-image count enforcement, and approval transitions need business logic. The pricing, purchase, receivable, and image approval states are modeled, but their review UI, authorization, and state-transition services remain future work. Carrier and seller API clients also need provider-specific implementations. Campaign creation and review, as well as an approval/publishing workflow for eBay drafts, can be added later with the API/UI.
+## Remaining work
+
+- Add provider-specific listing search integrations and a campaign execution trigger. `CampaignDiscoveryService` and its LiteLLM contract are callable, but the current agent only generates fictional test records.
+- Replace qualification, itemization, and valuation stubs with AI/image-analysis agents; use external market comparisons and persist valuation evidence. Their output schemas and agent/model assignments still need to be agreed.
+- Add the draft-generation worker and its approval/publishing workflow.
+- Complete the purchase, stock, shipping, and sales workflows, including transactional inventory/budget updates and concrete provider clients.
+- Add the user-facing API/UI and broader end-to-end coverage when those features are in scope.
+
+## LiteLLM configuration stub and design notes
+
+Decision: keep `Telecom.AI.Proxy` as LiteLLM image/configuration wiring for the Aspire workflow, not a .NET project containing a collection of chat-client implementations. The AI contracts belong in `Telecom.Contract/AI`; provider-side HTTP adapters belong in `Telecom.Provider.Client`. `IListingDiscoveryAgent` is the first such contract and adapter. The Aspire proxy resource/config is not wired yet. The Hub appsettings entries are intentionally empty, so discovery throws a configuration error until all required values are supplied.
+
+The Hub settings shape is:
+
+```json
+{
+  "LiteLLM": {
+    "BaseUrl": "http://litellm:4000/",
+    "Agents": {
+      "ListingDiscovery": {
+        "Model": "telecom-listing-discovery",
+        "ApiKey": "<LiteLLM virtual key>"
+      },
+      "Qualification": {
+        "Model": "",
+        "ApiKey": ""
+      },
+      "Itemization": {
+        "Model": "",
+        "ApiKey": ""
+      },
+      "Valuation": {
+        "Model": "",
+        "ApiKey": ""
+      }
+    }
+  }
+}
+```
+
+`BaseUrl` is the proxy root; the client appends `/v1/chat/completions`. `Model` is the LiteLLM model alias for this agent contract. `ApiKey` is a LiteLLM credential, not an upstream provider credential; set it through a user secret or environment variable such as `LiteLLM__Agents__ListingDiscovery__ApiKey`, never commit a real key. A later LiteLLM config must map `telecom-listing-discovery` to the chosen upstream provider/model and resolve that provider's key from a secret environment variable. The upstream provider and marketplace source APIs have not been selected, so no working proxy or marketplace config is included.
+
+The discovery prompt currently instructs the real model call to invent only clearly fictional `example.test` listings. This is suitable for AI-proxy smoke tests, not production discovery. Qualification, itemization, and valuation still use local stubs; their blank configuration entries reserve model/key mappings until their contracts and outputs are agreed. The processing integration test seed uses low per-run quota limits (two search calls and two unique candidates) and returns duplicate AI records to exercise deduplication. Aspire/E2E tests were not run for this change; they will require the proxy, credentials, and fake-response instructions to be configured.

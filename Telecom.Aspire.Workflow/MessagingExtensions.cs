@@ -20,42 +20,39 @@ public static class MessagingExtensions
                 queue.LockDuration = TimeSpan.FromMinutes(1);
             });
 
-        var candidateTopic = messaging.AddServiceBusTopic("candidate-listings");
-        candidateTopic.AddServiceBusSubscription("intake")
-            .WithProperties(subscription =>
+        messaging.AddServiceBusQueue("candidate-listings")
+            .WithProperties(queue =>
             {
-                subscription.MaxDeliveryCount = 10;
-                subscription.LockDuration = TimeSpan.FromMinutes(2);
+                queue.MaxDeliveryCount = 10;
+                queue.LockDuration = TimeSpan.FromMinutes(2);
             });
 
-        var processingTopic = messaging.AddServiceBusTopic("listing-processing");
-
-        processingTopic.AddServiceBusSubscription("qualification")
-            .WithProperties(subscription =>
+        messaging.AddServiceBusQueue("listing-qualification")
+            .WithProperties(queue =>
             {
-                subscription.MaxDeliveryCount = 8;
-                subscription.LockDuration = TimeSpan.FromMinutes(3);
+                queue.MaxDeliveryCount = 8;
+                queue.LockDuration = TimeSpan.FromMinutes(3);
             });
 
-        processingTopic.AddServiceBusSubscription("itemization")
-            .WithProperties(subscription =>
+        messaging.AddServiceBusQueue("listing-itemization")
+            .WithProperties(queue =>
             {
-                subscription.MaxDeliveryCount = 8;
-                subscription.LockDuration = TimeSpan.FromMinutes(5);
+                queue.MaxDeliveryCount = 8;
+                queue.LockDuration = TimeSpan.FromMinutes(5);
             });
 
-        processingTopic.AddServiceBusSubscription("valuation")
-            .WithProperties(subscription =>
+        messaging.AddServiceBusQueue("listing-valuation")
+            .WithProperties(queue =>
             {
-                subscription.MaxDeliveryCount = 8;
-                subscription.LockDuration = TimeSpan.FromMinutes(3);
+                queue.MaxDeliveryCount = 8;
+                queue.LockDuration = TimeSpan.FromMinutes(3);
             });
 
-        processingTopic.AddServiceBusSubscription("draft-generation")
-            .WithProperties(subscription =>
+        messaging.AddServiceBusQueue("draft-generation")
+            .WithProperties(queue =>
             {
-                subscription.MaxDeliveryCount = 5;
-                subscription.LockDuration = TimeSpan.FromMinutes(2);
+                queue.MaxDeliveryCount = 5;
+                queue.LockDuration = TimeSpan.FromMinutes(2);
             });
 
         return messaging;

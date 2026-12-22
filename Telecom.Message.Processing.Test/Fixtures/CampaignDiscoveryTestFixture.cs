@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Telecom.Common.Test;
 using Telecom.Data;
 
-namespace Telecom.Message.Processing.Test.Fixtures;
+namespace Telecom.Processing.Test.Fixtures;
 
 public sealed class CampaignDiscoveryTestFixture
     : DatabaseTestFixture<Projects.Telecom_Aspire, TestInfrastructureOutput, TelecomDbContext>

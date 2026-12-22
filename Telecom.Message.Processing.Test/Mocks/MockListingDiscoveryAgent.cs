@@ -1,19 +1,20 @@
-using Telecom.Data.Entity.Campaign;
-using Telecom.Data.Entity.Source;
-using Telecom.Provider.Client.AI;
-using Telecom.Message.Processing.Test.Seeding;
+using Telecom.Contract.AI;
+using Telecom.Contract.Record;
+using Telecom.Processing.Test.Seeding;
 
-namespace Telecom.Message.Processing.Test.Mocks;
+namespace Telecom.Processing.Test.Mocks;
 
 public sealed class MockListingDiscoveryAgent : IListingDiscoveryAgent
 {
-    public Task<IReadOnlyList<DiscoveredListingDraft>> SearchAsync(
-        SearchCampaign campaign,
-        SearchTarget target,
-        SearchSourceConfig source,
+    public Task<IReadOnlyList<DiscoveredListingRecord>> SearchAsync(
+        SearchCampaignRecord campaign,
+        SearchTargetRecord target,
+        SearchSourceRecord source,
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return Task.FromResult(PanasonicCampaignSeed.MockAiSearchResults(target));
+        var results = PanasonicCampaignSeed.MockAiSearchResults(target);
+        return Task.FromResult<IReadOnlyList<DiscoveredListingRecord>>(
+            results.Concat(results).ToArray());
     }
 }

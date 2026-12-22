@@ -82,10 +82,12 @@ public sealed class SearchCampaignWorkflow : WorkflowResource<SearchCampaignWork
                             : null,
                         Messaging = Messaging.Resource.Name,
                         Hub = Hub.Resource.Name,
-                        Topics = new[]
+                        Queues = new[]
                         {
                             "candidate-listings",
-                            "listing-processing"
+                            "listing-qualification",
+                            "listing-itemization",
+                            "listing-valuation"
                         }
                     }),
                     resultFormat: CommandResultFormat.Json);
@@ -282,7 +284,7 @@ public sealed class SearchCampaignWorkflow : WorkflowResource<SearchCampaignWork
             WaitBehavior.WaitOnResourceUnavailable,
             cancellationToken);
 
-        // 2. Start the Hub project (workers that consume candidate-listings / listing-processing).
+        // 2. Start the Hub project (workers that consume the dedicated listing queues).
         var hubResult = await commands.ExecuteCommandAsync(
             Hub.Resource,
             KnownResourceCommands.StartCommand,

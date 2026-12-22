@@ -1,6 +1,6 @@
 using System.Text.Json;
 using Azure.Messaging.ServiceBus;
-using Telecom.Message.Contract;
+using Telecom.Contract.Message;
 using Wolverine;
 
 namespace Telecom.Hub.Workers;
@@ -15,8 +15,7 @@ public sealed class CandidateListingsWorker(
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         _processor = client.CreateProcessor(
-            topicName: "candidate-listings",
-            subscriptionName: "intake",
+            queueName: "candidate-listings",
             new ServiceBusProcessorOptions
             {
                 MaxConcurrentCalls = 6,

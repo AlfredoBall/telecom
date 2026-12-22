@@ -1,4 +1,4 @@
-namespace Telecom.Provider.Client.Shippers;
+namespace Telecom.Contract.Shippers;
 
 public enum PackageWeightUnit
 {

@@ -2,14 +2,15 @@ using Microsoft.EntityFrameworkCore;
 using JasperFx.CodeGeneration;
 using Wolverine;
 using Telecom.Hub;
-using Telecom.Message.Processing;
+using Telecom.Processing;
 using Telecom.Data;
-using Telecom.Message.Contract;
-using Telecom.Message.Processing.MessageHandlers;
+using Telecom.Contract.Message;
+using Telecom.Processing.MessageHandlers;
 using Wolverine.AzureServiceBus;
 
 var builder = Host.CreateApplicationBuilder(args);
 builder.Services.AddMessagingWorker(builder.Configuration);
+builder.Services.AddTelecomProcessing(builder.Configuration);
 var messagingConnectionString = builder.Configuration.GetConnectionString("messaging")
     ?? throw new InvalidOperationException("ConnectionStrings:messaging is missing.");
 
@@ -23,7 +24,13 @@ builder.UseWolverine(opts =>
     opts.CodeGeneration.AlwaysUseServiceLocationFor<TelecomDbContext>();
     opts.UseAzureServiceBus(messagingConnectionString);
     opts.PublishMessage<QualifyListingMessage>()
-        .ToAzureServiceBusTopic("listing-processing");
+        .ToAzureServiceBusQueue("listing-qualification");
+    opts.PublishMessage<ItemizeListingMessage>()
+        .ToAzureServiceBusQueue("listing-itemization");
+    opts.PublishMessage<ValuateListingMessage>()
+        .ToAzureServiceBusQueue("listing-valuation");
+    opts.PublishMessage<CandidateListingMessage>()
+        .ToAzureServiceBusQueue("candidate-listings");
 });
 
 builder.Services.AddDbContext<TelecomDbContext>(options =>
